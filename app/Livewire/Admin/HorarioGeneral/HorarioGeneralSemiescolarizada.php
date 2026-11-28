@@ -4,7 +4,6 @@ namespace App\Livewire\Admin\HorarioGeneral;
 
 use App\Models\Dashboard;
 use App\Models\Horario;
-use App\Models\Mes;
 use App\Models\Periodo;
 use App\Services\HorarioGeneralService;
 use Livewire\Component;
@@ -94,11 +93,13 @@ class HorarioGeneralSemiescolarizada extends Component
 
     public function getGruposDisponiblesProperty()
     {
+        $horarios = $this->horariosEstructurales;
+
         return app(HorarioGeneralService::class)
-            ->columnas($this->horariosEstructurales)
-            ->map(function (array $col) {
+            ->columnas($horarios)
+            ->map(function (array $col) use ($horarios) {
                 $clave = implode(':', [$col['licenciatura_id'], $col['generacion_id'], $col['cuatrimestre_id']]);
-                $total = $this->horariosEstructurales->filter(fn ($h) =>
+                $total = $horarios->filter(fn ($h) =>
                     (int) $h->licenciatura_id === $col['licenciatura_id']
                     && (int) $h->generacion_id === $col['generacion_id']
                     && (int) $h->cuatrimestre_id === $col['cuatrimestre_id']
@@ -215,7 +216,7 @@ class HorarioGeneralSemiescolarizada extends Component
                 return [
                     'id' => $profesor?->id,
                     'nombre' => trim(($profesor?->apellido_paterno ?? '') . ' ' . ($profesor?->apellido_materno ?? '') . ' ' . ($profesor?->nombre ?? 'Sin asignar')),
-                    'color' => $profesor?->color ?? '#cbd5e1',
+                    'color' => $servicio->colorDocente($profesor?->color),
                     'minutos' => $minutos,
                     'horas' => $servicio->formatoHoras($minutos),
                     'materias' => $materias,
@@ -233,11 +234,12 @@ class HorarioGeneralSemiescolarizada extends Component
             'horasUnicas' => $horas,
             'celdas' => $celdas,
             'horasPorDocente' => $horasPorDocente,
+            'totalDocentes' => $horasPorDocente->whereNotNull('id')->count(),
             'totalHoras' => $servicio->formatoHoras((int) $horasPorDocente->sum('minutos')),
             'opciones' => $this->opciones,
             'gruposDisponibles' => $this->gruposDisponibles,
-            'pdfLegible' => route('admin.pdf.horario-general-semiescolarizada', $paramsPdf + ['modo' => 'legible']),
-            'pdfCompacto' => route('admin.pdf.horario-general-semiescolarizada', $paramsPdf + ['modo' => 'compacto']),
+            'pdfLegible' => route('admin.pdf.horario-general-semiescolarizada', $paramsPdf + ['modo' => 'legible', 'busqueda' => trim($this->busqueda)]),
+            'pdfCompacto' => route('admin.pdf.horario-general-semiescolarizada', $paramsPdf + ['modo' => 'compacto', 'busqueda' => trim($this->busqueda)]),
         ]);
     }
 }

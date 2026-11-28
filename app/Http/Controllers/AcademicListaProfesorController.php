@@ -11,6 +11,8 @@ use App\Models\Inscripcion;
 use App\Models\Periodo;
 use App\Models\Profesor;
 use App\Services\AcademicPeriodResolver;
+use App\Services\ListaProfesorChecklistService;
+use App\Services\ListaProfesorZipService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -201,6 +203,43 @@ class AcademicListaProfesorController extends Controller
         }
     }
 
+    /** Descarga institucional: mismos registros y filtros del checklist. */
+    public function zipInstitucional(Request $request, ListaProfesorChecklistService $checklist, ListaProfesorZipService $paquete)
+    {
+        $datos = $request->validate([
+            'licenciatura_id' => ['nullable', 'integer', 'exists:licenciaturas,id'],
+            'modalidad_id' => ['nullable', 'integer', 'exists:modalidades,id'],
+            'generacion_id' => ['nullable', 'integer', 'exists:generaciones,id'],
+            'ciclo_escolar' => ['required', 'string', 'max:20'],
+            'periodo_escolar' => ['required', 'in:SEP/DIC,ENE/ABR,MAY/AGO'],
+            'tipo' => ['required', 'in:asistencia,evaluacion,ambas'],
+            'filtro_alumnos' => ['required', 'in:locales,foraneos,todos'],
+        ]);
+        $reporte = $checklist->construirReporte($datos);
+        $contexto = $reporte['contexto'];
+        abort_if($datos['ciclo_escolar'] !== $contexto['ciclo_escolar'] || $datos['periodo_escolar'] !== $contexto['periodo_escolar'], 422, 'El ciclo o periodo activo cambió. Actualiza la pantalla antes de descargar.');
+        abort_if(!$contexto['escuela'] || !$contexto['periodo_rango'], 422, 'Configura la escuela y el periodo académico activo.');
+        abort_if($reporte['profesores']->isEmpty(), 422, 'No hay profesores con horarios para los filtros seleccionados.');
+        abort_unless(class_exists(\ZipArchive::class), 503, 'Habilita la extensión ZIP de PHP en Laragon.');
+
+        // No se mantiene un PDF gigante en memoria ni se envían binarios por Livewire.
+        @set_time_limit(600);
+        return $paquete->descargar($reporte, $datos, function (array $docente, string $directorio) use ($datos, $contexto) {
+            $pares = $docente['registros']->groupBy('asignacion_id')->map(
+                fn ($filas) => $filas->pluck('generacion_id')->map(fn ($id) => (int) $id)->unique()->values()->all()
+            )->all();
+            $asignaciones = AsignacionMateria::query()
+                ->with(['materia', 'profesor', 'licenciatura', 'modalidad', 'cuatrimestre'])
+                ->where('profesor_id', $docente['id'])
+                ->whereIn('id', array_keys($pares))
+                ->get()->sortBy(fn ($a) => [$a->licenciatura->nombre, (int) $a->cuatrimestre->cuatrimestre, $a->materia->nombre])->values();
+            abort_if($asignaciones->count() !== count($pares), 409, 'Las asignaciones cambiaron durante la exportación. Intenta nuevamente.');
+
+            return $this->crearListas($asignaciones, $contexto['periodo_rango'], $datos['tipo'],
+                $datos['filtro_alumnos'], $contexto['escuela'], $directorio, $pares, $contexto['ciclo_escolar']);
+        });
+    }
+
     /**
      * @return array{0: array<int, array<string, mixed>>, 1: array<int, array<string, mixed>>}
      */
@@ -210,15 +249,18 @@ class AcademicListaProfesorController extends Controller
         string $tipo,
         string $filtroAlumnos,
         Escuela $escuela,
-        string $directorioTemporal
+        string $directorioTemporal,
+        ?array $generacionesPorAsignacion = null,
+        ?string $cicloEsperado = null
     ): array {
         $documentos = [];
         $omitidas = [];
         $secuencia = 10;
 
         foreach ($asignaciones as $asignacion) {
-            $generacionesIds = $asignacion->horarios
-                ->pluck('generacion_id')
+            $generacionesIds = ($generacionesPorAsignacion === null
+                ? $asignacion->horarios->pluck('generacion_id')
+                : collect($generacionesPorAsignacion[$asignacion->id] ?? []))
                 ->filter()
                 ->map(fn ($id) => (int) $id)
                 ->unique()
@@ -258,6 +300,9 @@ class AcademicListaProfesorController extends Controller
                         $periodoEscolar,
                         $periodoSolicitado
                     );
+                    if ($cicloEsperado !== null && $periodoEscolar->ciclo_escolar !== $cicloEsperado) {
+                        throw new AcademicPeriodException('El grupo pertenece a otro ciclo escolar: '.$periodoEscolar->ciclo_escolar.'.');
+                    }
                 } catch (AcademicPeriodException $e) {
                     $omitidas[] = $this->registroOmitido(
                         $asignacion,
@@ -483,6 +528,7 @@ class AcademicListaProfesorController extends Controller
     ): array {
         return [
             'asignacion_id' => $asignacion->id,
+            'generacion_id' => $generacion->id,
             'tipo' => $tipo,
             'materia' => $asignacion->materia->nombre,
             'licenciatura' => $asignacion->licenciatura->nombre,
@@ -520,7 +566,10 @@ class AcademicListaProfesorController extends Controller
         $rutaRelativa = $directorio.'/'.$nombre;
         $rutaAbsoluta = Storage::disk('local')->path($rutaRelativa);
 
-        file_put_contents($rutaAbsoluta, $pdf->output());
+        $contenido = $pdf->output();
+        if (!str_starts_with($contenido, '%PDF-') || file_put_contents($rutaAbsoluta, $contenido) !== strlen($contenido)) {
+            throw new \RuntimeException('No fue posible guardar un PDF completo.');
+        }
 
         return $rutaAbsoluta;
     }

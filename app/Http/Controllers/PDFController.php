@@ -23,6 +23,7 @@ use App\Models\Periodo;
 use App\Models\Profesor;
 use App\Services\Boletas\BoletaService;
 use App\Services\Documentacion\DocumentacionExportService;
+use App\Services\HorarioGeneralPdfService;
 use App\Services\HorarioGeneralService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Facades\DB;
@@ -1045,10 +1046,20 @@ class PDFController extends Controller
 
     public function horario_general_semiescolarizada(Request $request)
     {
+        $request->validate([
+            'ciclo_escolar' => ['nullable', 'string', 'max:20'],
+            'periodo_escolar' => ['nullable', 'string', 'max:30'],
+            'cuatrimestre_id' => ['nullable', 'integer'],
+            'licenciatura_id' => ['nullable', 'integer'],
+            'generacion_id' => ['nullable', 'integer'],
+            'busqueda' => ['nullable', 'string', 'max:150'],
+            'modo' => ['nullable', 'in:legible,compacto'],
+        ]);
+
         $dashboard = Dashboard::query()->latest('id')->first();
         $cicloEscolar = trim((string) $request->input('ciclo_escolar', $dashboard?->ciclo_escolar ?? ''));
         $periodoEscolar = trim((string) $request->input('periodo_escolar', ''));
-        $modo = $request->input('modo') === 'compacto' ? 'compacto' : 'legible';
+        $modo = $request->input('modo') === 'legible' ? 'legible' : 'compacto';
 
         if ($periodoEscolar === '') {
             if ($dashboard && $dashboard->ciclo_escolar === $cicloEscolar) {
@@ -1069,14 +1080,10 @@ class PDFController extends Controller
         ];
 
         $servicio = app(HorarioGeneralService::class);
-        $horarios = $servicio->horarios(2, $cicloEscolar, $filtros, null, $periodoEscolar ?: null);
+        $horarios = $servicio->horarios(2, $cicloEscolar, $filtros, $request->input('busqueda'), $periodoEscolar ?: null);
         $columnasUnicas = $servicio->columnas($horarios);
         $horasUnicas = $servicio->horas($horarios);
         $celdas = $servicio->celdas($horarios);
-
-        $bloques = $modo === 'compacto'
-            ? collect([$columnasUnicas])
-            : $columnasUnicas->groupBy('cuatrimestre_id')->values();
 
         $resumenDocentes = $horarios
             ->groupBy(fn ($h) => $h->asignacionMateria?->profesor?->id ?: 'sin')
@@ -1118,7 +1125,6 @@ class PDFController extends Controller
         $data = [
             'horarios' => $horarios,
             'columnasUnicas' => $columnasUnicas,
-            'bloques' => $bloques,
             'horasUnicas' => $horasUnicas,
             'celdas' => $celdas,
             'resumenDocentes' => $resumenDocentes,
@@ -1131,17 +1137,18 @@ class PDFController extends Controller
             'fechaGeneracion' => now('America/Mexico_City'),
         ];
 
-        $pdf = Pdf::loadView(
-            'livewire.admin.licenciaturas.submodulo.pdf.horarioGeneralSemiescolarizada',
-            $data
-        )->setPaper([0, 0, 1224, 792], 'portrait');
+        $pdf = app(\App\Services\HorarioGeneralPdfService::class)->generar($data);
 
         $cicloArchivo = strtoupper(Str::slug($cicloEscolar, '-'));
         $periodoArchivo = strtoupper(Str::slug($periodoEscolar, '-'));
 
-        return $pdf->stream(
-            'HORARIO_GENERAL_SEMIESCOLARIZADO_' . $cicloArchivo . '_' . $periodoArchivo . '_' . strtoupper($modo) . '.pdf'
-        );
+        $archivo = 'HORARIO_GENERAL_SEMIESCOLARIZADO_' . $cicloArchivo . '_' . $periodoArchivo . '_' . strtoupper($modo) . '.pdf';
+
+        return response($pdf, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="'.$archivo.'"',
+            'Cache-Control' => 'private, no-store',
+        ]);
     }
 
 

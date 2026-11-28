@@ -2,7 +2,7 @@
 <div x-data="{ open:false }">
     @php
         // Utilidad para contraste de color (texto legible sobre fondo)
-        function esColorDark($hexColor) {
+        $esColorDark = function ($hexColor) {
             $hexColor = ltrim($hexColor ?: '#ffffff', '#');
             if (strlen($hexColor) == 3) {
                 $hexColor = $hexColor[0].$hexColor[0].$hexColor[1].$hexColor[1].$hexColor[2].$hexColor[2];
@@ -12,7 +12,7 @@
             $b = hexdec(substr($hexColor, 4, 2));
             $luminancia = (0.299 * $r + 0.587 * $g + 0.114 * $b);
             return $luminancia < 128; // true = fondo oscuro
-        }
+        };
     @endphp
 
     <!-- Encabezado -->
@@ -75,7 +75,7 @@
         <div class="mt-4">
             <flux:input
                 label="Buscar por profesor o materia"
-                wire:model.live="busqueda"
+                wire:model.live.debounce.300ms="busqueda"
                 placeholder="Ej. Matemáticas o Juan Pérez"
                 class="w-full"
             />
@@ -85,6 +85,7 @@
         <div
             x-data="{
                 openPdf:false,
+                pdfLoaded:false,
                 pdfUrl:'',
                 base:@js(route('admin.pdf.horario-escolarizada')),
                 // Estados sincronizados con Livewire
@@ -102,6 +103,7 @@
                         modalidad_id:this.modalidad_id ?? ''
                     });
                     this.pdfUrl=`${this.base}?${params.toString()}`;
+                    this.pdfLoaded=false;
                     this.openPdf=true;
                 }
             }"
@@ -131,14 +133,16 @@
                 <div class="relative w-full max-w-7xl rounded-2xl border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 shadow-2xl">
                     <div class="flex items-center justify-between px-4 py-3 border-b border-neutral-200 dark:border-neutral-800">
                         <h3 class="text-sm md:text-base font-semibold text-neutral-900 dark:text-neutral-100">Vista previa · PDF del horario</h3>
-                        <button @click="openPdf=false"
+                        <div class="flex items-center gap-2"><a :href="pdfUrl" target="_blank" rel="noopener" class="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-[#006492] dark:text-sky-300">Abrir en pestaña</a>
+                        <button type="button" @click="openPdf=false"
                                 class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white">
                             <span class="sr-only">Cerrar</span>
                             <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor"><path d="M18.3 5.71 12 12l6.3 6.29-1.41 1.42L10.59 13.4 4.29 19.7 2.88 18.3 9.17 12 2.88 5.71 4.29 4.3l6.3 6.29 6.29-6.3z"/></svg>
-                        </button>
+                        </button></div>
                     </div>
-                    <div class="p-3">
-                        <iframe :src="pdfUrl" class="w-full h-[75vh] rounded-lg border border-neutral-200 dark:border-neutral-800"></iframe>
+                    <div class="relative p-3">
+                        <div x-show="!pdfLoaded" role="status" class="absolute inset-3 grid place-items-center bg-white/95 text-sm font-semibold text-[#006492] dark:bg-neutral-900 dark:text-sky-300">Generando PDF…</div>
+                        <template x-if="openPdf"><iframe :src="pdfUrl" @load="pdfLoaded=true" title="Horario escolarizado" class="w-full h-[75vh] rounded-lg border border-neutral-200 dark:border-neutral-800"></iframe></template>
                     </div>
                 </div>
             </div>
@@ -150,7 +154,7 @@
         wire:loading.remove
         wire:target="licenciatura_id, filtrar_generacion, filtrar_cuatrimestre, busqueda, actualizarHorario, cargarHorario"
     >
-        @if($horario && count($horario))
+        @if($licenciatura_id && $filtrar_generacion && $filtrar_cuatrimestre && $horario && count($horario))
             <div class="rounded-xl border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 shadow-sm overflow-hidden">
                 <div class="overflow-x-auto">
                     <table class="min-w-full text-sm">
@@ -191,7 +195,7 @@
                                                     $materiaSeleccionada = $materias->firstWhere('id', $horario[$dia->id][$hora]);
                                                     $profesor = $materiaSeleccionada->profesor ?? null;
                                                     $profesorColor = $profesor->color ?? '#f3f4f6';
-                                                    $textoClaro = !esColorDark($profesorColor);
+                                                    $textoClaro = !$esColorDark($profesorColor);
                                                     $textColor = $textoClaro ? '#222222' : '#ffffff';
                                                 @endphp
                                                 @if($profesor)
@@ -316,7 +320,7 @@
                                 $profesor = $profData['profesor'];
                                 $materiasDelProfesor = $profData['materias'];
                                 $profesorColor = $profesor->color ?? '#f3f4f6';
-                                $textColor = esColorDark($profesorColor) ? '#ffffff' : '#222222';
+                                $textColor = $esColorDark($profesorColor) ? '#ffffff' : '#222222';
                                 $horasProf = $profesoresHorasEnHorario[$profesor->id] ?? 0;
                             @endphp
                             <tr class="odd:bg-neutral-50/60 dark:odd:bg-neutral-800/60">

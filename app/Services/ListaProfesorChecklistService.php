@@ -177,7 +177,14 @@ class ListaProfesorChecklistService
                 'g.id as generacion_id',
                 'g.generacion',
             ])
-            ->distinct()
+            // Una asignación representativa por materia y contexto, aunque existan
+            // varios bloques de horario o asignaciones repetidas.
+            ->selectRaw('MIN(am.id) as asignacion_id')
+            ->groupBy([
+                'p.id', 'p.nombre', 'p.apellido_paterno', 'p.apellido_materno',
+                'm.id', 'm.nombre', 'l.id', 'l.nombre', 'mo.id', 'mo.nombre',
+                'c.id', 'c.cuatrimestre', 'g.id', 'g.generacion',
+            ])
             ->orderBy('p.apellido_paterno')
             ->orderBy('p.apellido_materno')
             ->orderBy('p.nombre')

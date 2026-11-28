@@ -255,6 +255,81 @@
                     </a>
                 </div>
             </div>
+            {{-- Exportación institucional independiente del PDF individual. --}}
+            <div class="mt-5 rounded-2xl border border-sky-200 bg-sky-50/60 p-4 dark:border-sky-900 dark:bg-sky-950/20 sm:p-5"
+                 wire:key="exportacion-zip-institucional"
+                 x-data="{ procesando: false, mensaje: '', error: false, tipo: 'ambas', alumnos: 'todos',
+                     async descargar(form) {
+                         if (this.procesando) return;
+                         this.procesando = true; this.mensaje = ''; this.error = false;
+                         try {
+                             const respuesta = await fetch(form.action, { method: 'POST', body: new FormData(form), credentials: 'same-origin', headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
+                             const contenido = respuesta.headers.get('Content-Type') || '';
+                             if (!respuesta.ok || !contenido.includes('application/zip')) {
+                                 let detalle = 'No se pudo generar el paquete. Verifica tu sesión y vuelve a intentar.';
+                                 if (contenido.includes('application/json')) {
+                                     const datos = await respuesta.json();
+                                     if (respuesta.status === 422 || respuesta.status === 409 || respuesta.status === 503) detalle = datos.message || detalle;
+                                 }
+                                 throw new Error(detalle);
+                             }
+                             const archivo = await respuesta.blob();
+                             const nombre = (respuesta.headers.get('Content-Disposition') || '').match(/filename=([^;]+)/i);
+                             const url = URL.createObjectURL(archivo);
+                             const enlace = document.createElement('a');
+                             enlace.href = url; enlace.download = nombre ? nombre[1].replaceAll(String.fromCharCode(34), '').trim() : 'LISTAS_PROFESORES.zip';
+                             document.body.appendChild(enlace); enlace.click(); enlace.remove();
+                             setTimeout(() => URL.revokeObjectURL(url), 60000);
+                             const generadas = respuesta.headers.get('X-Listas-Generadas');
+                             const esperadas = respuesta.headers.get('X-Listas-Esperadas');
+                             this.error = generadas !== esperadas;
+                             this.mensaje = this.error ? 'Descarga iniciada: ' + generadas + ' de ' + esperadas + ' PDFs. Consulta el reporte de incidencias dentro del ZIP.' : 'Descarga iniciada: ' + generadas + ' PDFs generados. Cada profesor tiene su carpeta.';
+                         } catch (e) { this.error = true; this.mensaje = e.message || 'No se pudo descargar el ZIP.'; }
+                         finally { this.procesando = false; }
+                     }
+                 }">
+                <form action="{{ route('admin.profesor.listas.zip') }}" method="POST" x-on:submit.prevent="descargar($el)" class="space-y-4">
+                    @csrf
+                    @foreach ($checklistParametros as $campo => $valor)
+                        <input type="hidden" name="{{ $campo }}" value="{{ $valor }}">
+                    @endforeach
+                    <input type="hidden" name="ciclo_escolar" value="{{ $checklistContexto['ciclo_escolar'] }}">
+                    <input type="hidden" name="periodo_escolar" value="{{ $checklistContexto['periodo_escolar'] }}">
+                    <div class="flex flex-wrap items-start justify-between gap-3">
+                        <div class="flex items-start gap-3">
+                            <span class="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#006492] text-white">
+                                <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h6l2 2h10v11H3zM12 12v5m-2-2 2 2 2-2"/></svg>
+                            </span>
+                            <div>
+                                <h3 class="font-black text-slate-800 dark:text-white">Exportación masiva de listas por profesor</h3>
+                                <p class="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-400">Un ZIP con una carpeta por docente y PDFs individuales por materia y grupo. Usa los filtros de arriba y valida el ciclo y periodo activo. No necesitas seleccionar profesor.</p>
+                            </div>
+                        </div>
+                        <span class="rounded-full bg-white px-3 py-1.5 text-xs font-black text-[#006492] ring-1 ring-sky-200 dark:bg-neutral-900 dark:text-sky-300">
+                            {{ $checklistResumen['profesores'] }} docentes · <span x-text="tipo === 'ambas' ? @js($checklistResumen['documentos']) : @js($checklistResumen['materias_grupos'])"></span> PDF previstos
+                        </span>
+                    </div>
+                    <div class="grid gap-3 lg:grid-cols-[1fr_1fr_auto] lg:items-end">
+                        <label class="block text-xs font-bold text-slate-600 dark:text-slate-300">Tipo de lista
+                            <select name="tipo" x-model="tipo" class="mt-1 block w-full rounded-xl border-slate-200 bg-white text-sm dark:border-neutral-700 dark:bg-neutral-900">
+                                <option value="ambas">Asistencia y evaluación</option><option value="asistencia">Solo asistencia</option><option value="evaluacion">Solo evaluación</option>
+                            </select>
+                        </label>
+                        <label class="block text-xs font-bold text-slate-600 dark:text-slate-300">Alumnos
+                            <select name="filtro_alumnos" x-model="alumnos" class="mt-1 block w-full rounded-xl border-slate-200 bg-white text-sm dark:border-neutral-700 dark:bg-neutral-900">
+                                <option value="todos">Locales y foráneos</option><option value="locales">Solo locales</option><option value="foraneos">Solo foráneos</option>
+                            </select>
+                        </label>
+                        <button type="submit" x-bind:disabled="procesando || @js(!$hayChecklist || !$checklistContexto['periodo_rango'] || !$checklistContexto['ciclo_escolar'])" wire:loading.attr="disabled" wire:target="checklist_licenciatura_id,checklist_modalidad_id,checklist_generacion_id,limpiarFiltrosChecklist" class="inline-flex items-center justify-center gap-2 rounded-xl bg-[#006492] px-5 py-3 text-sm font-black text-white shadow-sm transition hover:bg-[#075a81] disabled:cursor-not-allowed disabled:opacity-50">
+                            <svg x-show="procesando" x-cloak class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="3" opacity=".3"/><path d="M12 3a9 9 0 0 1 9 9" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+                            <span x-text="procesando ? 'Generando ZIP…' : 'Descargar todas las listas (ZIP)'"></span>
+                        </button>
+                    </div>
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400" x-show="procesando" x-cloak role="status">Generando los documentos con la selección inicial. Puede tardar varios minutos; mantén abierta esta pestaña.</p>
+                    <p class="text-xs font-semibold" x-show="mensaje" x-cloak x-text="mensaje" :class="error ? 'text-amber-700 dark:text-amber-300' : 'text-emerald-700 dark:text-emerald-300'" role="status" aria-live="polite"></p>
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400">El reporte incluido distingue los PDFs generados de los omitidos por alumnos, fechas, periodos o grupos inválidos.</p>
+                </form>
+            </div>
         </div>
     </section>
 

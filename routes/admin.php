@@ -162,6 +162,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/profesores', [ProfesorController::class, 'index'])->middleware('can:admin.administracion')->name('admin.profesor.index');
     Route::get('/lista-profesores', [ProfesorController::class, 'lista_profesores'])->middleware('can:admin.administracion')->name('admin.profesor.lista_profesores');
     Route::post('/lista-profesores/masivas', [AcademicListaProfesorController::class, 'masivas'])->middleware('can:admin.administracion')->name('admin.profesor.listas.masivas');
+    Route::post('/lista-profesores/zip-institucional', [AcademicListaProfesorController::class, 'zipInstitucional'])->middleware('can:admin.administracion')->name('admin.profesor.listas.zip');
     Route::get('/lista-profesores/checklist/preview', [ListaProfesorChecklistController::class, 'preview'])->middleware('can:admin.administracion')->name('admin.profesor.checklist.preview');
     Route::get('/lista-profesores/checklist/pdf', [ListaProfesorChecklistController::class, 'pdf'])->middleware('can:admin.administracion')->name('admin.profesor.checklist.pdf');
     Route::get('/lista-profesores/checklist/word', [ListaProfesorChecklistController::class, 'word'])->middleware('can:admin.administracion')->name('admin.profesor.checklist.word');

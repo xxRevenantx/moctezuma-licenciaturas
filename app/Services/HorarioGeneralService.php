@@ -77,9 +77,13 @@ class HorarioGeneralService
             $query->where(function (Builder $q) use ($termino) {
                 $q->whereHas('asignacionMateria.materia', fn (Builder $m) => $m->where('nombre', 'like', "%{$termino}%")->orWhere('clave', 'like', "%{$termino}%"))
                     ->orWhereHas('asignacionMateria.profesor', function (Builder $p) use ($termino) {
-                        $p->where('nombre', 'like', "%{$termino}%")
-                            ->orWhere('apellido_paterno', 'like', "%{$termino}%")
-                            ->orWhere('apellido_materno', 'like', "%{$termino}%");
+                        foreach (preg_split('/\s+/u', $termino, -1, PREG_SPLIT_NO_EMPTY) as $palabra) {
+                            $p->where(function (Builder $campo) use ($palabra) {
+                                $campo->where('nombre', 'like', "%{$palabra}%")
+                                    ->orWhere('apellido_paterno', 'like', "%{$palabra}%")
+                                    ->orWhere('apellido_materno', 'like', "%{$palabra}%");
+                            });
+                        }
                     })
                     ->orWhereHas('licenciatura', fn (Builder $l) => $l->where('nombre', 'like', "%{$termino}%"));
             });
@@ -125,6 +129,22 @@ class HorarioGeneralService
     public function claveCelda(string $hora, int $cuatrimestreId, int $licenciaturaId, int $generacionId): string
     {
         return $hora . '|' . $cuatrimestreId . '|' . $licenciaturaId . '|' . $generacionId;
+    }
+
+    public function colorDocente(?string $color): string
+    {
+        $hex = ltrim((string) $color, '#');
+        if (preg_match('/^[0-9a-f]{3}$/i', $hex)) {
+            $hex = preg_replace('/(.)/', '$1$1', $hex);
+        }
+        return preg_match('/^[0-9a-f]{6}$/i', $hex) ? '#'.$hex : '#cbd5e1';
+    }
+
+    public function colorSuave(?string $color): string
+    {
+        $hex = substr($this->colorDocente($color), 1);
+        $rgb = array_map(fn ($v) => (int) round(hexdec($v) * .24 + 255 * .76), str_split($hex, 2));
+        return sprintf('#%02x%02x%02x', ...$rgb);
     }
 
     public function minutosRango(?string $rango): int
