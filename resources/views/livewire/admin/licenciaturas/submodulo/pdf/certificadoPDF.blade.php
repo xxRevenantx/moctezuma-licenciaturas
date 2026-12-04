@@ -467,14 +467,6 @@
             ->where('calificable', 'true')
             ->sum('creditos');
 
-        // Función para convertir número a letras en español
-        function numeroALetras($numero)
-        {
-            $formatter = new \NumberFormatter('es', \NumberFormatter::SPELLOUT);
-            return mb_strtoupper($formatter->format($numero), 'UTF-8');
-        }
-        $materiasCalificablesEnLetras = numeroALetras(count($materiasCalificables));
-
         // Obtener los IDs de las asignaciones de materias calificables para el alumno
         $asignacionesCalificables = \DB::table('asignacion_materias')
             ->where('licenciatura_id', $alumno->licenciatura_id)
@@ -531,13 +523,10 @@
         ];
         $mes = $meses[intval($fechaObj->month)];
 
-        // Año en letras dinámico
-        function anioALetras($anio)
-        {
-            $formatter = new \NumberFormatter('es', \NumberFormatter::SPELLOUT);
-            return mb_strtolower($formatter->format($anio), 'UTF-8');
-        }
-        $anio = anioALetras($fechaObj->year);
+        // Convertir el año sin declarar funciones globales en la vista.
+        // La exportación masiva puede renderizar este certificado varias veces.
+        $formatterAnio = new \NumberFormatter('es', \NumberFormatter::SPELLOUT);
+        $anio = mb_strtolower($formatterAnio->format($fechaObj->year), 'UTF-8');
 
         $nombreJefe = "{$jefe->nombre} {$jefe->apellido_paterno} {$jefe->apellido_materno}";
         $cargoJefe = "{$jefe->cargo}";
