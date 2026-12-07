@@ -1,0 +1,1 @@
+<x-layouts.app title="Expedición SEG"><div class="space-y-4"><a wire:navigate href="{{ route('admin.control-matriculas') }}" class="text-sky-700 dark:text-sky-300 font-semibold">← Volver a Control de matrículas</a><livewire:admin.documentacion.expedicion-matriculas :desde-control="true" /></div></x-layouts.app>

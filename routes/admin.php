@@ -75,6 +75,10 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/generador-listas/exportar', [GeneradorListasController::class, 'exportar'])->middleware('can:admin.administracion')->name('admin.generador-listas.exportar');
 
     Route::get('/listas-generales', [DocumentacionController::class, 'listasGenerales'])->middleware('can:admin.administracion')->name('admin.listas-generales');
+    Route::view('/control-matriculas', 'admin.documentacion.control-matriculas.index')->middleware('can:admin.administracion')->name('admin.control-matriculas');
+    Route::view('/control-matriculas/expedicion', 'admin.documentacion.control-matriculas.expedicion')->middleware('can:admin.administracion')->name('admin.control-matriculas.expedicion');
+    Route::get('/control-matriculas/plantilla', [\App\Http\Controllers\ControlMatriculasExportController::class, 'plantilla'])->middleware('can:admin.administracion')->name('admin.control-matriculas.plantilla');
+    Route::get('/control-matriculas/exportar/{formato}', \App\Http\Controllers\ControlMatriculasExportController::class)->whereIn('formato',['pdf','word','excel'])->middleware('can:admin.administracion')->name('admin.control-matriculas.exportar');
     Route::view('/control-folios', 'admin.documentacion.control-folios.index')->middleware('can:admin.administracion')->name('admin.control-folios');
     Route::get('/control-folios/exportar/{formato}', \App\Http\Controllers\ControlFoliosExportController::class)->whereIn('formato', ['pdf','word','excel'])->middleware('can:admin.administracion')->name('admin.control-folios.exportar');
     Route::get('/constancias', [DocumentacionController::class, 'constancias'])->middleware('can:admin.administracion')->name('admin.constancias');

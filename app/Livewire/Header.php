@@ -37,6 +37,8 @@ class Header extends Component
 
     public array $controlFolios = ['todos' => 0, 'registrado' => 0, 'faltantes' => 0, 'vencido' => 0, 'pendiente' => 0, 'revision' => 0, 'duplicado' => 0];
 
+    public array $controlMatriculas = ['todos'=>0,'valida'=>0,'faltante'=>0,'prioritaria'=>0,'pendiente'=>0,'formato'=>0,'duplicada'=>0,'sin_interno'=>0,'curp_duplicada'=>0,'revision'=>0,'alertas'=>0,'avance'=>0];
+
     public int $conMatricula = 0;
 
     public int $sinMatricula = 0;
@@ -63,9 +65,15 @@ class Header extends Component
 
     public bool $matriculaSegOpen = false;
 
+    #[\Livewire\Attributes\Locked]
     public ?int $matriculaSegAlumnoId = null;
 
     public string $matriculaSeg = '';
+
+    #[\Livewire\Attributes\Locked]
+    public ?string $matriculaSegAnterior = null;
+
+    public string $matriculaSegMotivo = '';
 
     public string $matriculaSegAlumnoNombre = '';
 
@@ -296,9 +304,11 @@ class Header extends Component
         $alumno = Inscripcion::query()->findOrFail($id);
         $this->matriculaSegAlumnoId = (int) $alumno->id;
         $this->matriculaSeg = trim((string) $alumno->matricula);
+        $this->matriculaSegAnterior = $alumno->matricula;
+        $this->matriculaSegMotivo = '';
         $this->matriculaSegAlumnoNombre = trim("{$alumno->apellido_paterno} {$alumno->apellido_materno} {$alumno->nombre}");
         $this->matriculaSegOpen = true;
-        $this->resetValidation('matriculaSeg');
+        $this->resetValidation(['matriculaSeg','matriculaSegMotivo','captura']);
     }
 
     public function cerrarRegistroMatriculaSeg(): void
@@ -306,8 +316,10 @@ class Header extends Component
         $this->matriculaSegOpen = false;
         $this->matriculaSegAlumnoId = null;
         $this->matriculaSeg = '';
+        $this->matriculaSegAnterior = null;
+        $this->matriculaSegMotivo = '';
         $this->matriculaSegAlumnoNombre = '';
-        $this->resetValidation('matriculaSeg');
+        $this->resetValidation(['matriculaSeg','matriculaSegMotivo','captura']);
     }
 
     public function guardarMatriculaSeg(MatriculaService $servicio): void
@@ -321,6 +333,7 @@ class Header extends Component
         $this->matriculaSeg = $servicio->normalizar($this->matriculaSeg);
 
         $this->validate([
+            'matriculaSegMotivo' => 'required|string|min:5|max:500',
             'matriculaSeg' => [
                 'required',
                 'max:255',
@@ -335,8 +348,8 @@ class Header extends Component
         ]);
 
         try {
-            $alumno = Inscripcion::query()->findOrFail($this->matriculaSegAlumnoId);
-            $matricula = $servicio->registrarPara($alumno, $this->matriculaSeg);
+            $matricula = $this->matriculaSeg;
+            app(\App\Services\Matriculas\CapturaMatriculasService::class)->guardar([$this->matriculaSegAlumnoId=>['anterior'=>$this->matriculaSegAnterior,'nuevo'=>$matricula]], $this->matriculaSegMotivo, 'header_matriculas');
 
             $this->cerrarRegistroMatriculaSeg();
             $this->cargarEstadisticas();
@@ -350,10 +363,12 @@ class Header extends Component
                 'icon' => 'success',
                 'position' => 'top-end',
             ]);
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            $this->addError('matriculaSeg', collect($exception->errors())->flatten()->first() ?? 'No se pudo guardar.');
         } catch (Throwable $exception) {
             report($exception);
 
-            $this->addError('matriculaSeg', $exception->getMessage());
+            $this->addError('matriculaSeg', 'No se pudo guardar la matrícula. Revisa el registro de errores.');
         }
     }
 
@@ -514,6 +529,8 @@ class Header extends Component
 
         if (auth()->user()?->can('admin.administracion')) {
             $this->controlFolios = app(ControlFoliosService::class)->resumenGlobal();
+            $control = app(\App\Services\Matriculas\ControlMatriculasService::class);
+            $this->controlMatriculas = $control->resumen($control->consulta());
         }
     }
 

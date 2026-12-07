@@ -25,6 +25,19 @@ class ExpedicionMatriculas extends Component
     public array $columnasSeleccionadas = ExpedicionMatriculasService::COLUMNAS_PREDETERMINADAS;
     public array $ordenColumnas = ['numero', 'nombre', 'apellido_paterno', 'apellido_materno', 'curp', 'modalidad', 'mes_ingreso', 'observaciones', 'matricula_seg', 'matricula_interna', 'cuatrimestre', 'estado', 'fecha_inscripcion'];
 
+    public function mount(bool $desdeControl = false): void
+    {
+        \Illuminate\Support\Facades\Gate::authorize('admin.administracion');
+        if (!$desdeControl) return;
+        $datos = session()->pull('control_matriculas_expedicion');
+        if (!$datos) return;
+        $this->generacionId = (string) $datos['generacion'];
+        $this->licenciaturaIds = array_map('strval', $datos['licenciaturas']);
+        $this->estado = 'todos';
+        $this->seg = 'pendientes';
+        $this->alumnoIds = array_values(array_intersect($datos['ids'], $this->alumnosDisponibles()->pluck('id')->map(fn ($id) => (string) $id)->all()));
+    }
+
     public function updatedGeneracionId(): void
     {
         $this->licenciaturaIds = $this->generacionId !== ''
@@ -120,6 +133,7 @@ class ExpedicionMatriculas extends Component
 
     public function render()
     {
+        \Illuminate\Support\Facades\Gate::authorize('admin.administracion');
         $servicio = app(ExpedicionMatriculasService::class);
         $licenciaturas = $this->generacionId !== ''
             ? $servicio->licenciaturasDisponibles((int) $this->generacionId) : collect();

@@ -45,7 +45,7 @@
                     aria-label="Abrir control de matrículas y folios">
                     <flux:icon.bell class="size-5" />
                     <span
-                        class="absolute -right-1 -top-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-black text-white shadow ring-2 ring-white dark:ring-slate-900">{{ $total }}</span>
+                        class="absolute -right-1 -top-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-black text-white shadow ring-2 ring-white dark:ring-slate-900">{{ auth()->user()?->can('admin.administracion') ? $controlMatriculas['alertas'] : $total }}</span>
                     @can('admin.administracion')
                         @if(($controlFolios['vencido'] + $controlFolios['duplicado']) > 0)
                             <span title="{{ $controlFolios['vencido'] + $controlFolios['duplicado'] }} alertas de folios" class="absolute -bottom-1 -left-2 rounded-full bg-rose-700 px-1.5 py-0.5 text-[9px] font-black leading-none text-white ring-2 ring-white dark:ring-slate-900">F {{ $controlFolios['vencido'] + $controlFolios['duplicado'] }}</span>
@@ -62,10 +62,19 @@
                         </div>
                     @endcan
                     <div x-show="tab === 'matriculas'">
+                    @can('admin.administracion')
+                        <div class="border-b border-slate-100 p-4 dark:border-slate-700">
+                            <div class="flex items-center justify-between"><h4 class="font-extrabold text-[#10254b] dark:text-slate-100">Matrículas PRO 2.0</h4><span class="rounded-full bg-sky-50 px-2 py-1 text-xs font-bold text-sky-800 dark:bg-sky-950 dark:text-sky-200">{{ $controlMatriculas['todos'] }}</span></div>
+                            <p class="mt-1 text-xs text-slate-500">Todas las generaciones · activos y egresados</p>
+                            <div class="mt-3 flex justify-between text-xs font-bold"><span>Avance SEG</span><span>{{ $controlMatriculas['avance'] }}%</span></div><div class="mt-1 h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700"><div class="h-full bg-emerald-500" style="width:{{ $controlMatriculas['avance'] }}%"></div></div>
+                            <div class="mt-3 grid grid-cols-2 gap-2">@foreach(['prioritaria'=>'Prioritarias','pendiente'=>'Pendientes','duplicada'=>'Duplicadas','formato'=>'Formato inválido','sin_interno'=>'Sin interno','curp_duplicada'=>'CURP duplicadas','revision'=>'Por verificar','valida'=>'SEG válidas'] as $key=>$label)<a wire:navigate @click="open=false" href="{{ route('admin.control-matriculas',['estado'=>$key]) }}" class="rounded-lg border border-slate-200 p-2 text-xs dark:border-slate-700"><span class="block text-slate-500">{{ $label }}</span><strong class="text-sm {{ in_array($key,['prioritaria','duplicada','formato','curp_duplicada','sin_interno'])?'text-rose-600 dark:text-rose-300':'text-slate-800 dark:text-slate-100' }}">{{ $controlMatriculas[$key] }}</strong></a>@endforeach</div>
+                            <a wire:navigate @click="open=false" href="{{ route('admin.control-matriculas') }}" class="mt-3 flex items-center justify-between rounded-xl bg-[#006492] px-3 py-2 text-xs font-bold text-white">Ver control completo <flux:icon.arrow-right class="size-4"/></a>
+                        </div>
+                    @endcan
                     <div class="flex items-center justify-between border-b border-slate-100 p-4 dark:border-slate-700">
                         <div>
                             <h4 class="font-extrabold text-[#10254b] dark:text-slate-100">Control de matrículas</h4>
-                            <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Generaciones activas</p>
+                            <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Generaciones activas · consulta anterior y riesgo académico</p>
                         </div>
                         <span
                             class="rounded-full bg-sky-50 px-2.5 py-1 text-xs font-bold text-[#006492] dark:bg-sky-950/50 dark:text-sky-200">{{ $total }}</span>
@@ -875,6 +884,7 @@
                         @enderror
                     </div>
 
+                    <div class="mt-4"><flux:textarea label="Motivo obligatorio del cambio" wire:model="matriculaSegMotivo" maxlength="500" rows="2" />@error('matriculaSegMotivo')<p class="text-sm text-rose-600">{{ $message }}</p>@enderror</div>
                     <div class="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                         <button type="button" wire:click="cerrarRegistroMatriculaSeg"
                             class="rounded-xl px-4 py-2.5 text-sm font-bold text-slate-600 hover:bg-slate-100 dark:text-neutral-300 dark:hover:bg-neutral-800">Cancelar</button>
