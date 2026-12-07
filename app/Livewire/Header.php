@@ -12,6 +12,7 @@ use App\Models\Materia;
 use App\Models\Modalidad;
 use App\Models\Profesor;
 use App\Services\MatriculaService;
+use App\Services\ControlFoliosService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -33,6 +34,8 @@ class Header extends Component
     public bool $open = false;
 
     public int $total = 0;
+
+    public array $controlFolios = ['todos' => 0, 'registrado' => 0, 'faltantes' => 0, 'vencido' => 0, 'pendiente' => 0, 'revision' => 0, 'duplicado' => 0];
 
     public int $conMatricula = 0;
 
@@ -508,6 +511,10 @@ class Header extends Component
         $this->porcConMatricula = $this->porcentaje($this->conMatricula, $this->total);
         $this->porcSinMatricula = $this->porcentaje($this->sinMatricula, $this->total);
         $this->porcBajos = $this->porcentaje($this->bajos, $this->total);
+
+        if (auth()->user()?->can('admin.administracion')) {
+            $this->controlFolios = app(ControlFoliosService::class)->resumenGlobal();
+        }
     }
 
     private function construirConsultaAlumnos(bool $relaciones): Builder

@@ -75,6 +75,8 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/generador-listas/exportar', [GeneradorListasController::class, 'exportar'])->middleware('can:admin.administracion')->name('admin.generador-listas.exportar');
 
     Route::get('/listas-generales', [DocumentacionController::class, 'listasGenerales'])->middleware('can:admin.administracion')->name('admin.listas-generales');
+    Route::view('/control-folios', 'admin.documentacion.control-folios.index')->middleware('can:admin.administracion')->name('admin.control-folios');
+    Route::get('/control-folios/exportar/{formato}', \App\Http\Controllers\ControlFoliosExportController::class)->whereIn('formato', ['pdf','word','excel'])->middleware('can:admin.administracion')->name('admin.control-folios.exportar');
     Route::get('/constancias', [DocumentacionController::class, 'constancias'])->middleware('can:admin.administracion')->name('admin.constancias');
     Route::get('/boletas', [DocumentacionController::class, 'boletas'])->middleware('can:admin.administracion')->name('admin.boletas');
     Route::post('/boletas/exportar', [BoletaController::class, 'exportar'])->middleware('can:admin.administracion')->name('admin.boletas.exportar');

@@ -55,6 +55,9 @@
                         <flux:navlist.item icon="rectangle-stack" :href="route('admin.listas-generales')"
                             :current="request()->routeIs('admin.listas-generales')" wire:navigate>
                             {{ __('Listas Generales') }}</flux:navlist.item>
+                        <flux:navlist.item icon="clipboard-document-list" :href="route('admin.control-folios')"
+                            :current="request()->routeIs('admin.control-folios')" wire:navigate>
+                            {{ __('Control de folios') }}</flux:navlist.item>
                         <flux:navlist.item icon="document-text" :href="route('admin.constancias')"
                             :current="request()->routeIs('admin.constancias')" wire:navigate>{{ __('Constancias') }}
                         </flux:navlist.item>

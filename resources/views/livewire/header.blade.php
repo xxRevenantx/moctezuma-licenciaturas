@@ -39,17 +39,29 @@
                 </div>
             </div>
 
-            <div x-data="{ open: @entangle('open') }" x-cloak class="relative" wire:poll.30s="refreshHeader">
+            <div x-data="{ open: @entangle('open'), tab: 'matriculas' }" x-cloak class="relative" wire:poll.30s="refreshHeader">
                 <button type="button" @click="open = !open" :aria-expanded="open.toString()"
                     class="school-notification-button relative flex size-10 items-center justify-center rounded-xl text-[#10254b] transition hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#006492] dark:text-slate-100 dark:hover:bg-slate-800"
-                    aria-label="Abrir control de matrículas">
+                    aria-label="Abrir control de matrículas y folios">
                     <flux:icon.bell class="size-5" />
                     <span
                         class="absolute -right-1 -top-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-black text-white shadow ring-2 ring-white dark:ring-slate-900">{{ $total }}</span>
+                    @can('admin.administracion')
+                        @if(($controlFolios['vencido'] + $controlFolios['duplicado']) > 0)
+                            <span title="{{ $controlFolios['vencido'] + $controlFolios['duplicado'] }} alertas de folios" class="absolute -bottom-1 -left-2 rounded-full bg-rose-700 px-1.5 py-0.5 text-[9px] font-black leading-none text-white ring-2 ring-white dark:ring-slate-900">F {{ $controlFolios['vencido'] + $controlFolios['duplicado'] }}</span>
+                        @endif
+                    @endcan
                 </button>
 
                 <div x-show="open" x-transition @click.outside="open = false" @keydown.escape.window="open = false"
-                    class="absolute right-0 z-[10001] mt-3 w-[min(92vw,25rem)] overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-700">
+                    class="absolute right-0 z-[10001] mt-3 w-[min(92vw,25rem)] max-h-[75vh] overflow-y-auto overscroll-contain rounded-2xl bg-white shadow-2xl ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-700">
+                    @can('admin.administracion')
+                        <div class="sticky top-0 z-10 grid grid-cols-2 gap-1 border-b border-slate-100 bg-white p-2 dark:border-slate-700 dark:bg-slate-900">
+                            <button type="button" @click="tab = 'matriculas'" :aria-pressed="tab === 'matriculas'" :class="tab === 'matriculas' ? 'bg-sky-50 text-sky-800 dark:bg-sky-950 dark:text-sky-200' : 'text-slate-500 dark:text-slate-400'" class="rounded-lg px-2 py-2 text-xs font-bold transition">Matrículas</button>
+                            <button type="button" @click="tab = 'folios'" :aria-pressed="tab === 'folios'" :class="tab === 'folios' ? 'bg-sky-50 text-sky-800 dark:bg-sky-950 dark:text-sky-200' : 'text-slate-500 dark:text-slate-400'" class="flex items-center justify-center gap-2 rounded-lg px-2 py-2 text-xs font-bold transition">Folios @if(($controlFolios['vencido'] + $controlFolios['duplicado']) > 0)<span class="rounded-full bg-rose-100 px-1.5 text-rose-700 dark:bg-rose-950 dark:text-rose-300">{{ $controlFolios['vencido'] + $controlFolios['duplicado'] }}</span>@endif</button>
+                        </div>
+                    @endcan
+                    <div x-show="tab === 'matriculas'">
                     <div class="flex items-center justify-between border-b border-slate-100 p-4 dark:border-slate-700">
                         <div>
                             <h4 class="font-extrabold text-[#10254b] dark:text-slate-100">Control de matrículas</h4>
@@ -110,6 +122,34 @@
                             </span>
                         </button>
                     </div>
+                    </div>
+                    @can('admin.administracion')
+                        <div x-show="tab === 'folios'" x-cloak>
+                            <div class="border-b border-slate-100 p-4 dark:border-slate-700">
+                                <div class="flex items-center justify-between gap-2">
+                                    <h4 class="font-extrabold text-[#10254b] dark:text-white">Control de folios</h4>
+                                    <span class="rounded-full bg-sky-50 px-2 py-1 text-xs font-bold text-sky-800 dark:bg-sky-950 dark:text-sky-200">{{ $controlFolios['todos'] }}</span>
+                                </div>
+                                <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Todas las generaciones · excluye bajas</p>
+                            </div>
+                            @foreach([
+                                ['vencido', 'Alerta de folio', 'Generación concluida o alumno egresado, sin folio.', 'bg-rose-500', 'text-rose-700 dark:text-rose-300'],
+                                ['pendiente', 'Pendientes de folio', 'Generación aún no concluida según la información disponible.', 'bg-amber-500', 'text-amber-700 dark:text-amber-300'],
+                                ['revision', 'Calendario por verificar', 'Sin folio; no hay fecha suficiente para confirmar el cierre.', 'bg-slate-400', 'text-slate-600 dark:text-slate-300'],
+                                ['duplicado', 'Folios duplicados', 'Coincidencia con otra inscripción, incluso fuera del filtro.', 'bg-rose-500', 'text-rose-700 dark:text-rose-300'],
+                                ['registrado', 'Folios sin duplicados', 'Inscripciones con folio capturado y único.', 'bg-emerald-500', 'text-emerald-700 dark:text-emerald-300'],
+                            ] as [$estadoFolio, $tituloFolio, $detalleFolio, $puntoFolio, $colorFolio])
+                                <a href="{{ route('admin.control-folios', ['estado' => $estadoFolio]) }}" wire:navigate @click="open = false" class="flex items-start gap-3 border-b border-slate-100 px-4 py-3 transition hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800">
+                                    <span class="mt-1.5 size-2.5 shrink-0 rounded-full {{ $puntoFolio }}"></span>
+                                    <span class="min-w-0 flex-1"><span class="block text-sm font-bold text-slate-900 dark:text-white">{{ $tituloFolio }}</span><span class="mt-1 block text-[11px] text-slate-500 dark:text-slate-400">{{ $detalleFolio }}</span></span>
+                                    <span class="text-sm font-extrabold tabular-nums {{ $colorFolio }}">{{ $controlFolios[$estadoFolio] }}</span>
+                                </a>
+                            @endforeach
+                            <div class="p-3">
+                                <a href="{{ route('admin.control-folios') }}" wire:navigate @click="open = false" class="flex items-center justify-between rounded-xl bg-[#006492] px-4 py-3 text-xs font-bold text-white transition hover:bg-sky-800">Ver control completo · {{ $controlFolios['faltantes'] }} faltantes <flux:icon.arrow-right class="size-4" /></a>
+                            </div>
+                        </div>
+                    @endcan
                 </div>
             </div>
 
