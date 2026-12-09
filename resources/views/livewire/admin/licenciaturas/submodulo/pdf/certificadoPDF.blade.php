@@ -11,7 +11,7 @@
 </head>
 <style>
     @page {
-        margin: 0px 45px 0px 45px;
+        margin: 0px 43px 0px 43px;
     }
 
     .page-break {
