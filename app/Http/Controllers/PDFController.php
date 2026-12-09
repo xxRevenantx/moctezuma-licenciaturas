@@ -959,9 +959,15 @@ class PDFController extends Controller
             $fecha
         );
 
+        $pdf = Pdf::loadView($definition['view'], $definition['data'])
+            ->setPaper($definition['paper'], $definition['orientation']);
+
+        if ($documento === 'certificado-de-estudios') {
+            \App\Support\Pdf\CertificadoBordes::registrar($pdf->getDomPDF());
+        }
+
         return [
-            'pdf' => Pdf::loadView($definition['view'], $definition['data'])
-                ->setPaper($definition['paper'], $definition['orientation']),
+            'pdf' => $pdf,
             'filename' => $definition['filenameBase'] . '.pdf',
         ];
     }

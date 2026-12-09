@@ -284,27 +284,7 @@
 
 
 
-                    @php
-                        // Definir el número de filas vacías necesarias para cada licenciatura_id
-                        $filas = 0;
-                        if ($alumno->licenciatura_id == 5) {
-                            // EDUCACIÓN
-                            $filas = 3;
-                        } elseif ($alumno->licenciatura_id == 1) {
-                            // NUTRICIÓN
-                            $filas = 4;
-                        }
-                    @endphp
 
-                    @for ($i = 0; $i < $filas; $i++)
-                        <tr>
-                            <td>&nbsp;</td>
-                            <td
-                                style="padding-left:10px; text-align:center; border-right:1px solid #000; border-left:1px solid #000">
-                                &nbsp;</td>
-                            <td>&nbsp;</td>
-                        </tr>
-                    @endfor
 
 
                 </tbody>
