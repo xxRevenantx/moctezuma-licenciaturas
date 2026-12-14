@@ -1799,24 +1799,12 @@ class PDFController extends Controller
 
     // PROMEDIOS
 
-    public function promedios(Request $request)
+    public function promedios(Request $request, \App\Services\Documentacion\PromediosService $service)
     {
-        $datos = $request->validate([
-            'licenciatura_id' => ['required', 'integer', 'exists:licenciaturas,id'],
-            'generacion_id' => ['required', 'integer', 'exists:generaciones,id'],
-        ]);
-
-        $data = app(DocumentacionExportService::class)->promedios(
-            (int) $datos['licenciatura_id'],
-            (int) $datos['generacion_id']
-        );
-
+        $data = $service->reporte($service->filtrosSolicitud($request));
         $pdf = Pdf::loadView('livewire.admin.licenciaturas.submodulo.pdf.promediosPdf', $data)
             ->setPaper('letter', 'portrait');
 
-        return $pdf->stream(
-            'LISTA_PROMEDIOS_' . strtoupper($data['licenciatura']->nombre) .
-            '_GEN_' . strtoupper($data['generacion']->generacion) . '.pdf'
-        );
+        return $pdf->stream($data['filename'].'.pdf');
     }
 }

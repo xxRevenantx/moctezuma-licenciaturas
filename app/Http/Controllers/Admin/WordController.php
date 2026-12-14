@@ -319,34 +319,38 @@ class WordController extends Controller
         return $this->descargar($phpWord, 'JUSTIFICANTE_' . $nombre . '.docx');
     }
 
-    public function promedios(Request $request, DocumentacionExportService $exports)
+    public function promedios(Request $request, \App\Services\Documentacion\PromediosService $service)
     {
-        $datos = $request->validate([
-            'licenciatura_id' => ['required', 'integer', 'exists:licenciaturas,id'],
-            'generacion_id' => ['required', 'integer', 'exists:generaciones,id'],
-        ]);
-        $data = $exports->promedios((int) $datos['licenciatura_id'], (int) $datos['generacion_id']);
-
+        $data = $service->reporte($service->filtrosSolicitud($request));
+        Settings::setOutputEscapingEnabled(true);
         $phpWord = $this->nuevoDocumento();
-        $section = $this->agregarSeccion($phpWord);
-        $this->encabezadoInstitucional($section, 'LISTA GENERAL DE PROMEDIOS', 'Generación ' . $data['generacion']->generacion);
-        $section->addText('Licenciatura: ' . $data['licenciatura']->nombre, ['bold' => true]);
-        $section->addText('Total de alumnos: ' . $data['alumnos']->count());
-        $section->addTextBreak();
-
-        $table = $section->addTable($this->tablaEstilo());
-        $this->filaEncabezado($table, ['#', 'Matrícula', 'Nombre del alumno', 'Materias', 'Promedio']);
-        foreach ($data['alumnos'] as $index => $alumno) {
-            $table->addRow();
-            $table->addCell(500)->addText((string) ($index + 1));
-            $table->addCell(1700)->addText((string) ($alumno->matricula ?: $alumno->matricula_interna ?: 'N/A'));
-            $table->addCell(4500)->addText(trim("{$alumno->apellido_paterno} {$alumno->apellido_materno} {$alumno->nombre}"));
-            $table->addCell(1300)->addText((string) ($alumno->total_materias ?? 0));
-            $table->addCell(1200)->addText($alumno->promedio_final !== null ? number_format((float) $alumno->promedio_final, 1) : 'S/P');
+        foreach ($data['grupos'] as $grupo) {
+            $section = $this->agregarSeccion($phpWord);
+            $this->encabezadoInstitucional($section, 'LISTA GENERAL DE PROMEDIOS', $data['alcance']);
+            $section->addText('Licenciatura: '.($grupo['licenciatura']?->nombre ?? 'Sin licenciatura'), ['bold' => true]);
+            $section->addText('Generación: '.($grupo['generacion']?->generacion ?? 'Sin generación'), ['bold' => true]);
+            $section->addText('Alumnos del grupo: '.$grupo['alumnos']->count().' | Total del reporte: '.$data['total'].' | Con promedio: '.$data['conPromedio']);
+            $section->addText('Fecha de emisión: '.now()->format('d/m/Y'));
+            $section->addTextBreak();
+            $table = $section->addTable($this->tablaEstilo());
+            $widths = [500, 1700, 4500, 1300, 1200];
+            $table->addRow(null, ['tblHeader' => true]);
+            foreach (['#', 'Matrícula', 'Nombre del alumno', 'Materias', 'Promedio'] as $index => $label) {
+                $table->addCell($widths[$index], ['bgColor' => '006492'])->addText($label,
+                    ['bold' => true, 'color' => 'FFFFFF', 'size' => 8], ['alignment' => Jc::CENTER]);
+            }
+            foreach ($grupo['alumnos'] as $index => $alumno) {
+                $table->addRow(null, ['cantSplit' => true]);
+                $table->addCell(500)->addText((string) ($index + 1));
+                $table->addCell(1700)->addText((string) ($alumno->matricula ?: ($alumno->matricula_interna ? 'INT: '.$alumno->matricula_interna : 'N/A')));
+                $table->addCell(4500)->addText(trim("{$alumno->apellido_paterno} {$alumno->apellido_materno} {$alumno->nombre}"));
+                $table->addCell(1300)->addText((string) ($alumno->total_materias ?? 0));
+                $table->addCell(1200)->addText($alumno->promedio_final !== null ? number_format((float) $alumno->promedio_final, 1) : 'S/P');
+            }
+            $section->addText('Nota: promedio de calificaciones numéricas registradas, truncado a un decimal. S/P: sin calificaciones.', ['size' => 8, 'color' => '666666']);
         }
 
-        $filename = 'LISTA_PROMEDIOS_' . $exports->nombreSeguro($data['licenciatura']->nombre) . '_GEN_' . $exports->nombreSeguro($data['generacion']->generacion) . '.docx';
-        return $this->descargar($phpWord, $filename);
+        return $this->descargar($phpWord, $data['filename'].'.docx');
     }
 
     public function alumnos_documentacion(Request $request, int $licenciatura, DocumentacionExportService $exports)

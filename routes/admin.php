@@ -288,7 +288,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/acta-examen/{id}', [PDFController::class, 'acta_examen'])->middleware('can:admin.administracion')->name('admin.pdf.documentacion.acta-examen');
 
     // PROMEDIOS
-    Route::get('/promedios', [PDFController::class, 'promedios'])
+    Route::match(['get', 'post'], '/promedios', [PDFController::class, 'promedios'])
         ->middleware('can:admin.administracion')
         ->name('admin.pdf.documentacion.promedios');
 
@@ -315,7 +315,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/word/alumnos-documentacion/{licenciatura}', [WordController::class, 'alumnos_documentacion'])
         ->middleware('can:documentos-identidad.auditar')
         ->name('admin.word.documentacion.alumnos.documentacion');
-    Route::get('/word/promedios', [WordController::class, 'promedios'])
+    Route::match(['get', 'post'], '/word/promedios', [WordController::class, 'promedios'])
         ->middleware('can:admin.administracion')
         ->name('admin.word.documentacion.promedios');
 

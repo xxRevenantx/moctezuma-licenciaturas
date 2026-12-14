@@ -4,118 +4,146 @@ namespace App\Livewire\Admin\Documentacion;
 
 use App\Exports\SabanaExport;
 use App\Models\Generacion;
-use Maatwebsite\Excel\Facades\Excel;
-use App\Models\Inscripcion;
 use App\Models\Licenciatura;
+use App\Services\Documentacion\SabanasService;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Component;
-use Illuminate\Support\Facades\DB;
+use Livewire\WithPagination;
+use Maatwebsite\Excel\Facades\Excel;
+
 class Sabanas extends Component
 {
+    use WithPagination;
 
+    public string $modo = 'filtros';
+    public array $licenciaturaIds = [];
+    public array $generacionIds = [];
+    public array $alumnoIds = [];
+    public string $busqueda = '';
+    public bool $soloSeleccionados = false;
 
-    public $licenciaturas;
-    public $licenciatura;
-    public $modalidad;
-    public $filtrar_generacion;
-    public $search = '';
-    public $selected = [];
-    public $selectAll = false;
-    public $generaciones;
-
-
-
-    public function mount()
+    public function boot(): void
     {
-        $this->licenciaturas = Licenciatura::all();
-        $this->generaciones = Generacion::all();
-
+        Gate::authorize('admin.administracion');
     }
 
-    // exportar Sabanas
+    public function updated(string $property): void
+    {
+        $root = explode('.', $property)[0];
+        $this->resetValidation('exportacion');
+        if (in_array($root, ['modo', 'licenciaturaIds', 'generacionIds', 'busqueda', 'soloSeleccionados'], true)
+            || ($root === 'alumnoIds' && $this->soloSeleccionados)) {
+            $this->resetPage('sabanasPage');
+        }
+        if ($root === 'alumnoIds' && count($this->alumnoIds) > SabanasService::MAX_ALUMNOS) {
+            $this->alumnoIds = array_slice($this->alumnoIds, 0, SabanasService::MAX_ALUMNOS);
+            $this->addError('alumnoIds', 'El máximo es de 5,000 alumnos por selección.');
+        }
+    }
+
+    public function limpiar(): void
+    {
+        $this->reset(['modo', 'licenciaturaIds', 'generacionIds', 'alumnoIds', 'busqueda', 'soloSeleccionados']);
+        $this->resetValidation();
+        $this->resetPage('sabanasPage');
+        $this->dispatch('sabanas-limpiar');
+    }
+
+    public function limpiarAlumnos(): void
+    {
+        $this->alumnoIds = [];
+        $this->soloSeleccionados = false;
+        $this->resetValidation(['alumnoIds', 'exportacion']);
+        $this->resetPage('sabanasPage');
+    }
+
+    private function ids(array $ids): array
+    {
+        return array_values(array_unique(array_map('strval', array_filter($ids,
+            fn ($id) => is_scalar($id) && filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) !== false))));
+    }
+
+    private function filtrosVista(): array
+    {
+        if ($this->modo === 'todos') {
+            return [];
+        }
+        if ($this->modo === 'alumnos' && $this->soloSeleccionados) {
+            return ['alumno_ids' => $this->ids($this->alumnoIds)];
+        }
+
+        return ['licenciatura_ids' => $this->ids($this->licenciaturaIds), 'generacion_ids' => $this->ids($this->generacionIds)];
+    }
+
+    private function pagina()
+    {
+        return app(SabanasService::class)->consulta($this->filtrosVista(),
+            $this->modo === 'alumnos' && ! $this->soloSeleccionados ? $this->busqueda : '')
+            ->paginate(15, ['*'], 'sabanasPage');
+    }
+
+    public function seleccionarPagina(): void
+    {
+        if ($this->modo !== 'alumnos' || $this->soloSeleccionados) {
+            return;
+        }
+        $ids = $this->ids(array_merge($this->alumnoIds, $this->pagina()->pluck('id')->all()));
+        if (count($ids) > SabanasService::MAX_ALUMNOS) {
+            $this->addError('alumnoIds', 'El máximo es de 5,000 alumnos por selección.');
+            return;
+        }
+        $this->resetValidation(['alumnoIds', 'exportacion']);
+        $this->alumnoIds = $ids;
+    }
+
+    private function payload(): array
+    {
+        return match ($this->modo) {
+            'alumnos' => ['modo' => 'alumnos', 'alumno_ids' => $this->ids($this->alumnoIds)],
+            'todos' => ['modo' => 'todos'],
+            default => ['modo' => $this->modo, ...$this->filtrosVista()],
+        };
+    }
+
+    public function seleccionarResultados(): void
+    {
+        if ($this->modo !== 'alumnos' || $this->soloSeleccionados) {
+            return;
+        }
+        $nuevos = app(SabanasService::class)->elegibles($this->filtrosVista(), $this->busqueda)
+            ->orderBy('inscripciones.id')->limit(SabanasService::MAX_ALUMNOS + 1)->pluck('inscripciones.id')->all();
+        $ids = $this->ids(array_merge($this->alumnoIds, $nuevos));
+        if (count($ids) > SabanasService::MAX_ALUMNOS) {
+            $this->addError('alumnoIds', 'Hay más de 5,000 alumnos. Reduce los filtros o usa el reporte por grupos.');
+            return;
+        }
+        $this->resetValidation(['alumnoIds', 'exportacion']);
+        $this->alumnoIds = $ids;
+    }
+
     public function exportarSabanas()
     {
-
-
-           // Subquery: estadísticas por alumno EN LA GENERACIÓN (promedio, materias, créditos obtenidos)
-$stats = DB::table('calificaciones as c')
-    ->leftJoin('asignacion_materias as am', 'am.id', '=', 'c.asignacion_materia_id')
-    ->leftJoin('materias as m', 'm.id', '=', 'am.materia_id')
-    ->select([
-        'c.alumno_id',         // = inscripciones.id
-        'c.generacion_id',     // para unir también por generación
-        DB::raw("
-            TRUNCATE(AVG(
-                CASE
-                    WHEN c.calificacion REGEXP '^[0-9]+(\\.[0-9]+)?$'
-                    THEN c.calificacion + 0
-                    ELSE NULL
-                END
-            ), 1) AS promedio_final
-        "),
-        DB::raw("
-            COUNT(DISTINCT CASE
-                WHEN c.calificacion REGEXP '^[0-9]+(\\.[0-9]+)?$'
-                THEN c.asignacion_materia_id
-                ELSE NULL
-            END) AS total_materias
-        "),
-        DB::raw("
-            SUM(CASE
-                WHEN c.calificacion REGEXP '^[0-9]+(\\.[0-9]+)?$'
-                 AND m.creditos REGEXP '^[0-9]+(\\.[0-9]+)?$'
-                THEN (m.creditos + 0)
-                ELSE 0
-            END) AS total_creditos
-        "),
-    ])
-    ->groupBy('c.alumno_id', 'c.generacion_id');
-
-// Subquery: créditos TOTALES DEL PLAN por licenciatura (desde materias)
-$plan = DB::table('materias as m')
-    ->select('m.licenciatura_id')
-    ->selectRaw("
-        SUM(
-            CASE
-                WHEN m.creditos REGEXP '^[0-9]+(\\.[0-9]+)?$'
-                THEN (m.creditos + 0)
-                ELSE 0
-            END
-        ) AS total_creditos_licenciatura
-    ")
-    ->groupBy('m.licenciatura_id');
-
-// Query principal: solo relaciona subqueries ⇔ inscripciones
-$sabana = Inscripcion::query()
-    ->with(['user','licenciatura','generacion','cuatrimestre','modalidad'])
-    // stats por alumno/generación
-    ->leftJoinSub($stats, 'stats', function ($join) {
-        $join->on('stats.alumno_id', '=', 'inscripciones.id')
-             ->on('stats.generacion_id', '=', 'inscripciones.generacion_id');
-    })
-    // créditos totales del plan por licenciatura
-    ->leftJoinSub($plan, 'plan', function ($join) {
-        $join->on('plan.licenciatura_id', '=', 'inscripciones.licenciatura_id');
-    })
-    ->where('inscripciones.generacion_id', $this->filtrar_generacion)
-    ->where('inscripciones.status', 'true')
-    ->whereRaw("TRIM(inscripciones.matricula) REGEXP '^[0-9]+$'")
-    ->whereHas('licenciatura', fn ($q) => $q->whereNotNull('RVOE')->where('RVOE','!=',''))
-    ->select('inscripciones.*')
-    ->addSelect([
-        'stats.promedio_final',
-        'stats.total_materias',
-        'stats.total_creditos',                // créditos obtenidos por el alumno en esa generación
-        'plan.total_creditos_licenciatura',    // créditos totales del plan de su licenciatura
-    ])
-    ->orderBy('inscripciones.folio')
-    ->get();
-
-        return Excel::download(new SabanaExport($sabana), 'sabanas.xlsx');
+        Gate::authorize('admin.administracion');
+        $this->resetValidation('exportacion');
+        // No se aplican búsqueda ni paginación a la exportación personalizada.
+        $rows = app(SabanasService::class)->reporte($this->payload());
+        $alcance = match ($this->modo) {
+            'alumnos' => 'ALUMNOS', 'todos' => 'GENERAL', default => 'GRUPOS',
+        };
+        return Excel::download(new SabanaExport($rows), 'SABANA_CERTIFICADOS_'.$alcance.'_'.now()->format('Ymd_His').'.xlsx');
     }
-
 
     public function render()
     {
-        return view('livewire.admin.documentacion.sabanas');
+        $licenciaturas = Licenciatura::query()->orderBy('nombre')->get(['id', 'nombre']);
+        $generaciones = Generacion::query()->orderByDesc('generacion')->get(['id', 'generacion']);
+        $filtros = $this->filtrosVista();
+        $seleccionados = $this->ids($this->alumnoIds);
+        $mostrar = in_array($this->modo, ['todos', 'alumnos'], true)
+            || ($this->modo === 'filtros' && (! empty($filtros['licenciatura_ids']) || ! empty($filtros['generacion_ids'])));
+        $alumnos = $mostrar ? $this->pagina() : null;
+        $puedeExportar = $this->modo === 'alumnos' ? count($seleccionados) > 0 : ($alumnos && $alumnos->total() > 0);
+
+        return view('livewire.admin.documentacion.sabanas', compact('licenciaturas', 'generaciones', 'alumnos', 'puedeExportar', 'seleccionados'));
     }
 }

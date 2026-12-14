@@ -116,6 +116,9 @@
             text-transform: uppercase;
         }
 
+        table.promedios thead { display: table-header-group; }
+        table.promedios tr { page-break-inside: avoid; }
+
         table.promedios td {
             border: 1px solid #9ca3af;
             padding: 6px 5px;
@@ -168,6 +171,13 @@
 
 <body>
 
+    @foreach ($grupos as $grupo)
+    @php
+        $licenciatura = $grupo['licenciatura'];
+        $generacion = $grupo['generacion'];
+        $alumnos = $grupo['alumnos'];
+    @endphp
+    <div @if (!$loop->first) style="page-break-before: always;" @endif>
     <div class="header">
         @if (file_exists(public_path('storage/letra2.jpg')))
             <img class="logo-left" src="{{ public_path('storage/letra2.jpg') }}" alt="Logo">
@@ -182,21 +192,28 @@
 
         <h1 class="title">Centro Universitario Moctezuma</h1>
         <p class="subtitle">Lista general de promedios</p>
-        <span class="badge">Generación {{ $generacion->generacion }}</span>
+        <span class="badge">Generación {{ $generacion?->generacion ?? "Sin asignar" }}</span>
     </div>
 
     <table class="summary">
         <tr>
             <td class="label">Licenciatura</td>
-            <td>{{ $licenciatura->nombre }}</td>
+            <td>{{ $licenciatura?->nombre ?? "Sin asignar" }}</td>
             <td class="label">Generación</td>
-            <td>{{ $generacion->generacion }}</td>
+            <td>{{ $generacion?->generacion ?? "Sin asignar" }}</td>
         </tr>
         <tr>
-            <td class="label">Total de alumnos</td>
+            <td class="label">Alumnos del grupo</td>
             <td>{{ $alumnos->count() }}</td>
             <td class="label">Fecha de emisión</td>
             <td>{{ now()->translatedFormat('d \d\e F \d\e Y') }}</td>
+        </tr>
+        <tr>
+            <td class="label">Alcance</td><td colspan="3">{{ $alcance }}</td>
+        </tr>
+        <tr>
+            <td class="label">Total del reporte</td><td>{{ $total }}</td>
+            <td class="label">Con promedio</td><td>{{ $conPromedio }}</td>
         </tr>
     </table>
 
@@ -217,7 +234,7 @@
                     <td class="text-center">{{ $index + 1 }}</td>
 
                     <td class="text-center">
-                        {{ $alumno->matricula ?? 'N/A' }}
+                        {{ $alumno->matricula ?: ($alumno->matricula_interna ? 'INT: '.$alumno->matricula_interna : 'N/A') }}
                     </td>
 
                     <td class="text-left">
@@ -249,8 +266,11 @@
     </table>
 
     <p class="nota">
-        Nota: el promedio se calcula únicamente con calificaciones numéricas registradas en el sistema.
+        Nota: el promedio se calcula únicamente con calificaciones numéricas registradas y se trunca a un decimal.
     </p>
+
+    </div>
+    @endforeach
 
     <footer>
         @if ($escuela)
